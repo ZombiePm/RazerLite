@@ -1,13 +1,13 @@
 # RazerLite
 
-A small background controller for **Razer Basilisk V3** and **Razer Cynosa Lite** on Windows. Static lighting, hold-to-select colors, fixed DPI, and a Windows-key game mode — without keeping Synapse running.
+A small background controller for **Razer Basilisk V3** and **Razer Cynosa Lite** on Windows. Static lighting synchronized to the mouse profile, fixed DPI, and a Windows-key game mode — without keeping Synapse running.
 
 [Русская инструкция](README.ru.md) · [Download](https://github.com/ZombiePm/RazerLite/releases) · [Changelog](CHANGELOG.md)
 
 ## Features
 
-- **Tap** the lower button behind the mouse wheel to select the next color.
-- **Hold** it to blend through colors; **release** to keep the selected shade on both devices.
+- Press the **underside profile button** to select a color for both devices.
+- Customize the RGB assigned to each onboard profile to match its indicator.
 - Keep Basilisk V3 at **26,000 DPI** by default. The scroll-mode button keeps its normal function.
 - Block both Windows keys in configured games or fullscreen applications.
 - Restore the selected color after restarting the service.
@@ -26,7 +26,7 @@ These two devices were tested together on Windows. Other models, including Basil
 
 Requirements: Windows 10/11 x64, **64-bit Python 3.10+ installed for all users**, and administrator access. Hardware testing used Python 3.14; CI also checks 3.10. Python must be accessible to the Windows service account; a per-user Microsoft Store installation is not suitable.
 
-1. Download and extract `RazerLite-0.1.1-windows-source.zip` from [Releases](https://github.com/ZombiePm/RazerLite/releases).
+1. Download and extract `RazerLite-0.2.0-windows-source.zip` from [Releases](https://github.com/ZombiePm/RazerLite/releases).
 2. Open PowerShell **as Administrator**, using your usual desktop account, and change to the extracted directory.
 3. Check prerequisites, then install. Adjust the Python path to your installation:
 
@@ -43,7 +43,7 @@ This is a source release, not a self-contained executable. Do not reinstall over
 
 ## Controls and settings
 
-The lower top mouse button becomes the color selector. The button immediately behind the wheel still changes the scroll mode. A tap selects the next palette color; after a 350 ms hold, colors blend with a 1.4 second transition per palette segment. Release stops at the chosen shade.
+The button on the **bottom of the mouse**, near its profile indicator, selects the onboard profile. The service reads it every 100 ms and sets both devices to the associated RGB. Default profile IDs 1–5 map to white, red, green, blue and cyan. If your indicator differs, calibrate `profile_colors`. The top-rear button is disabled in this mode; the button immediately behind the wheel retains scroll-mode switching.
 
 Edit `C:\Program Files\RazerLite\config.json` as administrator; it is reloaded automatically:
 
@@ -51,7 +51,9 @@ Edit `C:\Program Files\RazerLite\config.json` as administrator; it is reloaded a
 |---|---|
 | `dpi` | Target mouse DPI, capped at the device maximum; default 26000 |
 | `brightness` | Lighting brightness, 0–100 |
-| `color_button` | Enable the color-selection helper; default true |
+| `profile_sync` | Follow the underside profile button; default true; takes priority over `color_button` |
+| `profile_colors` | Optional RGB overrides keyed by profile ID, e.g. `{"1":[255,80,0],"5":[0,255,0]}` |
+| `color_button` | Enable the legacy top-rear tap/hold selector; default false |
 | `color` | Initial/fallback RGB; saved selection takes priority when the button is enabled |
 | `mode` | `fullscreen`, `games` (explicit executable list), or `always` for Windows-key blocking |
 | `games` | Executable names, e.g. `["game.exe"]`, including windowed games |
@@ -59,9 +61,9 @@ Edit `C:\Program Files\RazerLite\config.json` as administrator; it is reloaded a
 
 Browsers, common video players, Explorer, Remote Desktop and Windows Terminal are excluded by default. Fullscreen detection is a heuristic, not a game detector. Add explicit executable names for reliable windowed-game handling.
 
-The helper reserves **F24** for the color button and consumes physical F24 events, including those from other keyboards. Without the helper, the remapped button produces F24. Changing `color_button` to false does not undo the hardware assignment; use the restore script to remove it.
+For the previous tap/hold controls, set `profile_sync` to false and `color_button` to true. A tap of the top-rear button selects the next palette color; holding for 350 ms starts blending, and releasing freezes the shade. This mode reserves **F24**, including physical F24 from other keyboards, and requires the interactive helper. Disabling both modes does not restore the hardware assignment; use the restore script for that.
 
-Colors and original button assignments are kept under `C:\ProgramData\RazerLite`. The service handles lighting/DPI before sign-in; key filtering and color-button input require the interactive helper. Start Synapse only after restoring its settings to avoid competing controllers.
+Colors and original button assignments are kept under `C:\ProgramData\RazerLite`. Profile selection and lighting/DPI work before sign-in. Only Windows-key filtering and the optional tap/hold mode require the interactive helper. Start Synapse only after restoring its settings to avoid competing controllers.
 
 ## Restore Synapse / uninstall the service
 
@@ -79,7 +81,7 @@ Windows-key blocking is software-only. Keyboard firmware game mode is not switch
 
 ## Performance and validation
 
-Color input wakes a dedicated worker immediately; the service checks the selected RGB every 20 ms. Device discovery runs every 3 seconds and DPI/profile checks every second. Animation uses volatile device settings; the selected RGB is persisted locally. Temporary state-file write failures are retried without discarding the selection.
+In the optional tap/hold mode, color input wakes a dedicated worker immediately; the service checks the selected RGB every 20 ms. Device discovery runs every 3 seconds and DPI checks every second; profile synchronization polls every 100 ms. Animation uses volatile device settings; the selected RGB is persisted locally. Temporary state-file write failures are retried without discarding the selection.
 
 On the tested Windows machine, a synthetic callback-to-live-HID benchmark delivered 55 frames per device: **22.0 ms / 24.3 ms median**, **38.1 ms / 40.1 ms maximum** for mouse/keyboard. This measures software processing and device acknowledgements, **not physical switch-to-light latency**. The user confirmed the improved behavior. Approximately 50 MB combined working set was measured while idle; results vary by machine.
 
@@ -87,7 +89,7 @@ On the tested Windows machine, a synthetic callback-to-live-HID benchmark delive
 python -m unittest test_color_cycle test_mouse_binding test_key_filter test_keyboard_mode
 ```
 
-`test_session.py` runs Windows hook-policy tests without injecting desktop input. Run it in a separate session from the active helper. `benchmark_color.py` needs the service running and the helper task stopped; it temporarily changes lighting and restores the previous color. `verify.py` needs the service stopped to avoid concurrent HID requests.
+`test_session.py` runs Windows hook-policy tests without injecting desktop input. Run it in a separate session from the active helper. `benchmark_color.py` tests the optional tap/hold mode (`profile_sync=false`, `color_button=true`) and needs the service running and the helper task stopped; it temporarily changes lighting and restores the previous color. `verify.py` needs the service stopped to avoid concurrent HID requests.
 
 Known limits: no physical reboot/hotplug validation yet; mouse-wide brightness readback is unavailable on the tested firmware, though lighting writes succeed. Hardware support and the measurements above are limited to the listed models. No game anti-cheat compatibility claim is made.
 

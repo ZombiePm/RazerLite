@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-12-14
 
+- Use the underside profile button by default: poll the onboard profile every 100 ms and apply its configured RGB to both devices. Support per-profile color calibration through `profile_colors`; retain the last color on read errors.
+- Disable the former top-rear color button in profile mode without changing the scroll-mode button. Keep DPI enforcement and software Windows-key filtering. The previous tap/hold mode remains optional.
 - Renew the keyboard hook every two seconds so a silent Windows hook removal does not disable the color button until the next login. Preserve held-key decisions during renewal and keep the previous hook if replacement fails.
 - Test recovery after removing a real Windows hook, timer retries, cleanup, and Windows-key release pairing across recovery.
 

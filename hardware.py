@@ -26,6 +26,7 @@ def run():
     manager = DeviceManager(bluetooth=False, persistence=Persistence(str(DATA/'state.json')))
     applied={};bound={};retry={};devices=[];selection=None
     keyboards_ready=set()
+    profile_at=0.;profile_selection=None;last_profile=None
     scan_at=config_at=maintenance_at=0.;cfg=None
     try:
         while not STOP.is_set():
@@ -39,11 +40,31 @@ def run():
                     applied={d:v for d,v in applied.items() if d in devices}
                     bound={d:v for d,v in bound.items() if d in devices}
                     retry={d:v for d,v in retry.items() if d in devices}
-                if cfg.get('color_button',False):
+                profile_sync=bool(cfg.get('profile_sync',False))
+                profile_changed=False
+                if profile_sync and now>=profile_at:
+                    profile_at=now+.1
+                    for mouse in devices:
+                        if mouse.pid!=0x99:continue
+                        try:
+                            profile=mouse_binding.active_profile(mouse)
+                            profile_rgb=mouse_binding.profile_color(profile,cfg)
+                            if last_profile!=profile or profile_selection is None or profile_selection['rgb']!=profile_rgb:
+                                profile_changed=True
+                                last_profile=profile
+                                profile_selection={'rgb':profile_rgb,'event_ns':time.time_ns()}
+                                applied.pop(mouse,None) # profile changes can replace mouse lighting
+                                logging.info('Profile color selected profile=%s rgb=%s',profile,profile_rgb)
+                        except Exception:
+                            profile_at=now+1
+                            logging.exception('Profile color read failed; retaining last color')
+                        break
+                if cfg.get('color_button',False) and not profile_sync:
                     try:selection=load_selection(DATA/'session'/'color.json')
                     except (OSError,ValueError,KeyError,TypeError):pass # keep last valid color
-                rgb=selection['rgb'] if cfg.get('color_button',False) and selection else cfg['color']
-                maintain=now>=maintenance_at
+                chosen=profile_selection if profile_sync else selection if cfg.get('color_button',False) else None
+                rgb=chosen['rgb'] if chosen else cfg['color']
+                maintain=now>=maintenance_at or profile_changed
                 for d in devices:
                     if d.pid not in (0x99,0x23f) or now<retry.get(d,0):continue
                     try:
@@ -63,18 +84,19 @@ def run():
                                         try:d.set_brightness(cfg['brightness'],zone)
                                         except Exception as e:logging.warning('Brightness %s %s: %s',d.name,zone,e)
                             applied[d]=(signature,now)
-                            event_ns=selection.get('event_ns',0) if selection else 0
+                            event_ns=chosen.get('event_ns',0) if chosen else 0
                             latency=(time.time_ns()-event_ns)/1e6 if event_ns else -1
                             logging.info('Color applied %s rgb=%s input_latency_ms=%.1f',d.name,rgb,latency)
                         if not maintain:continue
                         if d.pid==0x99:
-                            if cfg.get('color_button',False):
+                            if cfg.get('color_button',False) or profile_sync:
                                 profile=mouse_binding.active_profile(d)
-                                if bound.get(d)!=profile:
-                                    mouse_binding.ensure(d,DATA/('button-original-profile-%s.json'%profile),profile)
+                                binding=(profile,profile_sync)
+                                if bound.get(d)!=binding:
+                                    mouse_binding.ensure(d,DATA/('button-original-profile-%s.json'%profile),profile,color=not profile_sync)
                                     if d.get_device_mode()!='0:0':d.set_device_mode(0)
-                                    bound[d]=profile
-                                    logging.info('Color button verified in profile %s',profile)
+                                    bound[d]=binding
+                                    logging.info('Top button verified in profile %s; profile_sync=%s',profile,profile_sync)
                             target=min(int(cfg['dpi']),d.info.dpi_max)
                             if d.get_dpi()!=(target,target):
                                 d.set_dpi(target)

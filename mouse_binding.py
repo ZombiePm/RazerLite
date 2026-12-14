@@ -1,9 +1,16 @@
-"""Basilisk V3 button 0x60 -> F24; leave scroll-mode button 0x6a untouched.
+"""Basilisk V3 profiles; top button 0x60 -> F24 or disabled, scroll unchanged.
 Protocol reference: GavinViney/openrazer-win, mouse.py, class 02 commands 8c/0c.
 """
 import json
 from openrazer_win.protocol.report import RazerReport
 BUTTON=0x60
+PROFILE_COLORS={1:[255,255,255],2:[255,0,0],3:[0,255,0],4:[0,0,255],5:[0,255,255]}
+
+def profile_color(profile,config):
+    value=config.get('profile_colors',{}).get(str(profile),PROFILE_COLORS.get(profile))
+    if not isinstance(value,(list,tuple)) or len(value)!=3 or any(type(x) is not int or not 0<=x<=255 for x in value):
+        raise ValueError('Invalid profile RGB')
+    return list(value)
 
 def active_profile(device):
     req=RazerReport(5,0x84,1);req.transaction_id=0x1f
@@ -23,9 +30,9 @@ def write(device, args):
     device.transport.send_payload(req,True)
     if read(device,profile=args[0])!=args:raise RuntimeError('Button mapping readback mismatch')
 
-def ensure(device, backup, profile=0):
+def ensure(device, backup, profile=0, color=True):
     before=read(device,profile=profile)
-    wanted=bytes([profile,BUTTON,0,2,2,0,0x73,0,0,0])
+    wanted=bytes([profile,BUTTON,0,2,2,0,0x73,0,0,0]) if color else bytes([profile,BUTTON])+bytes(8)
     if before==wanted:return
     if not backup.exists():
         backup.write_text(json.dumps({'button':BUTTON,'arguments':before.hex(),'scroll':read(device,0x6a,profile).hex()}))

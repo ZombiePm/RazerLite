@@ -59,7 +59,7 @@ def watch():
         try:
             cfg=json.loads((ROOT/'config.json').read_text())
             gaming=foreground(cfg);last_update=time.monotonic()
-            color_enabled=bool(cfg.get('color_button',False))
+            color_enabled=bool(cfg.get('color_button',False)) and not cfg.get('profile_sync',False)
         except Exception:
             gaming=False
             logging.exception('Foreground monitor failed')

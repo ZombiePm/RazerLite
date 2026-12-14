@@ -18,6 +18,25 @@ class Device:
    self.maps[tuple(r.arguments[:2])]=bytes(r.arguments[:10])
   return response
 class Tests(unittest.TestCase):
+ def test_profile_colors_and_override(self):
+  self.assertEqual(b.profile_color(3,{}),[0,255,0])
+  self.assertEqual(b.profile_color(5,{'profile_colors':{'5':[0,255,0]}}),[0,255,0])
+  for value in ([0,256,0],None,[True,0,0],[0,0]):
+   with self.assertRaises(ValueError):b.profile_color(1,{'profile_colors':{'1':value}})
+  with self.assertRaises(ValueError):b.profile_color(0,{})
+
+ def test_profile_mode_disables_top_button_without_changing_scroll(self):
+  d=Device();original=dict(d.maps)
+  with tempfile.TemporaryDirectory() as temp:
+   path=pathlib.Path(temp)/'backup.json'
+   b.ensure(d,path,3,color=False)
+   self.assertEqual(d.maps[3,96],bytes([3,96])+bytes(8))
+   self.assertEqual(d.maps[3,106],original[3,106])
+   b.ensure(d,path,3,color=True)
+   self.assertEqual(d.maps[3,96][3:7],bytes([2,2,0,0x73]))
+   b.restore(d,path)
+   self.assertEqual(d.maps[3,96][3:],original[3,96][3:])
+
  def test_active_profile_and_restore(self):
   d=Device();original=dict(d.maps)
   self.assertEqual(b.active_profile(d),1)

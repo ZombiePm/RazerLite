@@ -5,6 +5,9 @@ import ctypes as c,json,pathlib,threading,time,re,statistics
 import session as s
 from color_cycle import load_selection,save_selection
 import color_worker
+cfg=json.loads((s.ROOT/'config.json').read_text())
+if cfg.get('profile_sync',False) or not cfg.get('color_button',False):
+ raise SystemExit('This benchmark requires profile_sync=false and color_button=true (legacy color mode).')
 path=s.SESSION_DIR/'color.json';original=load_selection(path)
 log=path.parent.parent/'hardware.log';offset=log.stat().st_size
 stop=threading.Event();worker=threading.Thread(target=color_worker.run,args=(s.color_presses,path,stop));worker.start()
