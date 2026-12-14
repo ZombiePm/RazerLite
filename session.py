@@ -23,6 +23,8 @@ u.SetWindowsHookExW.argtypes=[c.c_int,HOOK,w.HINSTANCE,w.DWORD];u.SetWindowsHook
 u.CallNextHookEx.argtypes=[w.HANDLE,c.c_int,w.WPARAM,w.LPARAM];u.CallNextHookEx.restype=LRESULT
 u.UnhookWindowsHookEx.argtypes=[w.HANDLE]
 u.GetMessageW.argtypes=[c.POINTER(w.MSG),w.HWND,w.UINT,w.UINT]
+u.SetTimer.argtypes=[w.HWND,c.c_size_t,w.UINT,c.c_void_p];u.SetTimer.restype=c.c_size_t
+u.KillTimer.argtypes=[w.HWND,c.c_size_t]
 k.CreateMutexW.argtypes=[w.LPVOID,w.BOOL,w.LPCWSTR];k.CreateMutexW.restype=w.HANDLE
 mutex=k.CreateMutexW(None,False,'Local\\RazerLiteSession')
 if not mutex or c.get_last_error()==183: raise SystemExit(0)
@@ -76,18 +78,45 @@ def callback(code,msg,data):
         if suppress:return 1
     return u.CallNextHookEx(None,code,msg,data)
 
+def renew_hook(previous=None):
+    # Windows can silently remove WH_KEYBOARD_LL after a timeout. Install the
+    # replacement first, on the message-loop thread, and retain press pairing.
+    replacement=u.SetWindowsHookExW(13,callback,k.GetModuleHandleW(None),0)
+    if not replacement:
+        raise c.WinError(c.get_last_error())
+    if previous:
+        if not u.UnhookWindowsHookEx(previous):
+            logging.warning('Replaced keyboard hook whose old handle was no longer active')
+    return replacement
+
+def run_hook_loop():
+    hook=renew_hook()
+    timer=0
+    try:
+        timer=u.SetTimer(None,0,2000,None)
+        if not timer:raise c.WinError(c.get_last_error())
+        msg=w.MSG()
+        while True:
+            result=u.GetMessageW(c.byref(msg),None,0,0)
+            if result==-1:raise c.WinError(c.get_last_error())
+            if result==0:break
+            if msg.message==0x113 and msg.wParam==timer and not msg.hWnd:
+                try:hook=renew_hook(hook)
+                except OSError:logging.exception('Keyboard hook renewal failed; retrying on next timer')
+            else:
+                u.TranslateMessage(c.byref(msg));u.DispatchMessageW(c.byref(msg))
+    finally:
+        if timer:u.KillTimer(None,timer)
+        u.UnhookWindowsHookEx(hook)
+
 if __name__=='__main__':
     SESSION_DIR.mkdir(parents=True,exist_ok=True)
     logging.basicConfig(level=logging.INFO,handlers=[logging.handlers.RotatingFileHandler(SESSION_DIR/'session.log',maxBytes=262144,backupCount=2)])
     color_stop=threading.Event()
     threading.Thread(target=color_worker.run,args=(color_presses,SESSION_DIR/'color.json',color_stop),daemon=True).start()
-    hook=u.SetWindowsHookExW(13,callback,k.GetModuleHandleW(None),0)
-    if not hook:raise c.WinError(c.get_last_error())
     threading.Thread(target=watch,daemon=True).start()
     try:
-        msg=w.MSG()
-        while u.GetMessageW(c.byref(msg),None,0,0)>0:
-            u.TranslateMessage(c.byref(msg));u.DispatchMessageW(c.byref(msg))
+        logging.info('Session helper started; keyboard hook renewal enabled')
+        run_hook_loop()
     finally:
         color_stop.set()
-        u.UnhookWindowsHookEx(hook)

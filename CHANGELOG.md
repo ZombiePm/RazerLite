@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Renew the keyboard hook every two seconds so a silent Windows hook removal does not disable the color button until the next login. Preserve held-key decisions during renewal and keep the previous hook if replacement fails.
+- Test recovery after removing a real Windows hook, timer retries, cleanup, and Windows-key release pairing across recovery.
+
 ## 0.1.1 — 2026-11-09
 
 - Stop synchronizing keyboard firmware game mode with foreground-window changes. Windows-key blocking stays in the software helper; the old hardware lock is cleared only once when a keyboard is discovered.
