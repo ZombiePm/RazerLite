@@ -110,13 +110,24 @@ def run_hook_loop():
         u.UnhookWindowsHookEx(hook)
 
 if __name__=='__main__':
+    from tray_icon import dpi_awareness
+    dpi_awareness()
     SESSION_DIR.mkdir(parents=True,exist_ok=True)
     logging.basicConfig(level=logging.INFO,handlers=[logging.handlers.RotatingFileHandler(SESSION_DIR/'session.log',maxBytes=262144,backupCount=2)])
     color_stop=threading.Event()
     threading.Thread(target=color_worker.run,args=(color_presses,SESSION_DIR/'color.json',color_stop),daemon=True).start()
     threading.Thread(target=watch,daemon=True).start()
     try:
-        logging.info('Session helper started; keyboard hook renewal enabled')
-        run_hook_loop()
+        # GUI work must never occupy the keyboard-hook message-loop thread.
+        import os
+        def hook_thread():
+            try:run_hook_loop()
+            except Exception:
+                logging.exception('Keyboard hook thread failed')
+                os._exit(1) # Task Scheduler restarts the complete helper.
+        threading.Thread(target=hook_thread,name='RazerLite keys',daemon=True).start()
+        import tray_panel
+        logging.info('Session helper started; tray DPI panel and keyboard hook renewal enabled')
+        tray_panel.run(SESSION_DIR)
     finally:
         color_stop.set()

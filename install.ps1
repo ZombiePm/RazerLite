@@ -15,7 +15,9 @@ $pythonw=Join-Path (Split-Path $PythonPath) 'pythonw.exe'
 if (!(Test-Path -LiteralPath $pythonw -PathType Leaf)) { throw 'pythonw.exe is required beside python.exe.' }
 & $PythonPath -c "import sys,struct;sys.exit(0 if sys.version_info >= (3,10) and struct.calcsize('P') == 8 else 1)"
 if ($LASTEXITCODE -ne 0) { throw '64-bit Python 3.10 or newer is required.' }
-$files=@('hardware.py','service.py','session.py','color_cycle.py','color_worker.py','mouse_binding.py','key_filter.py','restore_button.py','config.json','install.ps1','restore.ps1','LICENSE','THIRD_PARTY.md','README.md','README.ru.md','CHANGELOG.md','VERSION')
+& $PythonPath -c "import tkinter"
+if ($LASTEXITCODE -ne 0) { throw 'Python Tcl/Tk support is required for the tray DPI panel.' }
+$files=@('hardware.py','service.py','session.py','dpi_control.py','tray_icon.py','tray_panel.py','color_cycle.py','color_worker.py','mouse_binding.py','key_filter.py','restore_button.py','config.json','install.ps1','restore.ps1','LICENSE','THIRD_PARTY.md','README.md','README.ru.md','CHANGELOG.md','VERSION')
 foreach($file in $files) { if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $file))) { throw "Missing release file: $file" } }
 if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'vendor\openrazer_win'))) { throw 'Missing vendor directory.' }
 if ($CheckOnly) { Write-Output 'Preflight passed; no services, tasks or files changed.'; return }
@@ -49,7 +51,7 @@ Get-Process | Where-Object { $_.Path -and ($_.Path -like 'C:\Program Files\Razer
 & icacls "$data\session" /grant ('{0}:(OI)(CI)M' -f $identity.Name) | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Could not set session directory permissions.' }
 if (!(Get-Service RazerLite -ErrorAction SilentlyContinue)) {
- New-Service -Name RazerLite -DisplayName 'RazerLite - static lighting and maximum DPI' -BinaryPathName ('"{0}" "{1}\service.py"' -f $PythonPath,$root) -StartupType Automatic | Out-Null
+ New-Service -Name RazerLite -DisplayName 'RazerLite - lighting and DPI control' -BinaryPathName ('"{0}" "{1}\service.py"' -f $PythonPath,$root) -StartupType Automatic | Out-Null
 }
 & sc.exe failure RazerLite reset= 86400 actions= restart/5000/restart/15000/restart/60000 | Out-Null
 $user=[Security.Principal.WindowsIdentity]::GetCurrent().Name

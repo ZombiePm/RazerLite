@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 — 2026-12-30
+
+- Add a native tray icon and a monitor-width DPI panel with a nonlinear labeled slider, tick shortcuts, exact entry, Escape/outside-click dismissal, and lighting-color accent.
+- Apply on slider release through the existing HID service, acknowledge device readback, and persist the global DPI independently of lighting selection. Show unavailable-device/service and save errors.
+- Write DPI to live storage slot 0, bypassing the pinned library helper that hardcodes slot 1; confirm the actual active DPI before saving.
+- Keep GUI work off the keyboard-hook thread and restore the tray icon after Explorer restarts.
+
 ## 0.2.0 — 2026-12-14
 
 - Use the underside profile button by default: poll the onboard profile every 100 ms and apply its configured RGB to both devices. Support per-profile color calibration through `profile_colors`; retain the last color on read errors.

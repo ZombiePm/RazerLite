@@ -4,11 +4,20 @@ ROOT = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / 'vendor'))
 from openrazer_win.core.manager import DeviceManager
 from openrazer_win.core.persistence import Persistence
-from openrazer_win.protocol.chroma import extended_matrix_effect_static
+from openrazer_win.protocol.chroma import extended_matrix_effect_static, misc_set_dpi_xy
 from color_cycle import load_selection
 import mouse_binding
+from dpi_control import DpiControl
 STOP = threading.Event()
 DATA = pathlib.Path('C:/ProgramData/RazerLite')
+
+def set_current_dpi(device,value):
+    request=misc_set_dpi_xy(0,value,value)
+    # The pinned helper ignores its storage argument and hardcodes 1.
+    # Use the live slot (0), matching get_dpi(), without writing onboard flash.
+    request.arguments[0]=0
+    request.transaction_id=0x1f
+    device.transport.send_payload(request,True)
 
 def apply_color(device,rgb):
     # The same extended-static protocol as the pinned recipes; use RAM storage
@@ -24,6 +33,7 @@ def run():
     handler = logging.handlers.RotatingFileHandler(DATA/'hardware.log', maxBytes=524288, backupCount=2)
     logging.basicConfig(level=logging.INFO, handlers=[handler], format='%(asctime)s %(levelname)s %(message)s')
     manager = DeviceManager(bluetooth=False, persistence=Persistence(str(DATA/'state.json')))
+    dpi_control = DpiControl(DATA,setter=set_current_dpi)
     applied={};bound={};retry={};devices=[];selection=None
     keyboards_ready=set()
     profile_at=0.;profile_selection=None;last_profile=None
@@ -65,6 +75,7 @@ def run():
                 chosen=profile_selection if profile_sync else selection if cfg.get('color_button',False) else None
                 rgb=chosen['rgb'] if chosen else cfg['color']
                 maintain=now>=maintenance_at or profile_changed
+                dpi_control.tick(devices,cfg,rgb,force=maintain)
                 for d in devices:
                     if d.pid not in (0x99,0x23f) or now<retry.get(d,0):continue
                     try:
@@ -97,11 +108,6 @@ def run():
                                     if d.get_device_mode()!='0:0':d.set_device_mode(0)
                                     bound[d]=binding
                                     logging.info('Top button verified in profile %s; profile_sync=%s',profile,profile_sync)
-                            target=min(int(cfg['dpi']),d.info.dpi_max)
-                            if d.get_dpi()!=(target,target):
-                                d.set_dpi(target)
-                                if d.get_dpi()!=(target,target):raise RuntimeError('DPI readback mismatch')
-                                logging.info('DPI restored to %s',target)
                     except Exception:
                         logging.exception('Device operation failed: %s',d.name)
                         applied.pop(d,None);retry[d]=time.monotonic()+1

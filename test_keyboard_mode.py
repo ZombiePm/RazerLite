@@ -21,6 +21,15 @@ class Manager:
     def close(self):pass
 
 class KeyboardModeTests(unittest.TestCase):
+    def test_dpi_write_uses_live_storage_not_vendor_hardcoded_slot(self):
+        from unittest.mock import Mock
+        device=Mock()
+        hardware.set_current_dpi(device,25900)
+        request,reply=device.transport.send_payload.call_args.args
+        self.assertTrue(reply)
+        self.assertEqual((request.command_class,request.command_id,request.transaction_id),(4,5,31))
+        self.assertEqual(bytes(request.arguments[:5]),bytes([0,0x65,0x2c,0x65,0x2c]))
+
     def test_profile_selection_updates_both_devices_and_ignores_stale_tap_color(self):
         kbd=Keyboard();stop=StopAfter()
         class Mouse:

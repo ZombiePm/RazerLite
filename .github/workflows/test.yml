@@ -14,11 +14,14 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m unittest test_color_cycle test_mouse_binding test_key_filter test_keyboard_mode
-      - run: python -m compileall -q hardware.py service.py session.py color_worker.py color_cycle.py mouse_binding.py key_filter.py restore_button.py
+      - run: python -m unittest test_color_cycle test_mouse_binding test_key_filter test_keyboard_mode test_dpi_control
+      - run: python -m compileall -q hardware.py service.py session.py color_worker.py color_cycle.py mouse_binding.py key_filter.py restore_button.py dpi_control.py tray_icon.py tray_panel.py
       - name: Windows hook policy tests (no injected input)
         if: runner.os == 'Windows'
         run: python test_session.py
+      - name: Windows tray panel tests (no hardware changes)
+        if: runner.os == 'Windows'
+        run: python test_tray_panel.py
       - name: Parse PowerShell scripts
         if: runner.os == 'Windows'
         shell: powershell
